@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+<title>Slowed+Reverb · Full Song Processor | No Rendering Limits</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  body {
+    background: linear-gradient(145deg, #0b0c12 0%, #13151f 100%);
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    padding: 24px 20px;
+    min-height: 100vh;
+  }
+
+  .app-wrapper {
+    max-width: 1400px;
+    margin: 0 auto;
+    background: rgba(18, 20, 30, 0.88);
+    backdrop-filter: blur(3px);
+    border-radius: 40px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+    box-shadow: 0 25px 45px rgba(0, 0, 0, 0.5);
+  }
+
+  .hero-section {
+    padding: 24px 32px;
+    background: rgba(0, 0, 0, 0.35);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .hero-section h1 {
+    font-size: 1.9rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, #E0DDFF, #BA8CFF);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .hero-section p {
+    color: #9A9AB5;
+    margin-top: 6px;
+    font-size: 0.9rem;
+  }
+
+  .two-columns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 26px;
+    padding: 28px 32px;
+  }
+
+  .controls-column {
+    flex: 1.2;
+    min-width: 280px;
+    background: rgba(10, 12, 20, 0.65);
+    border-radius: 28px;
+    padding: 24px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .preview-column {
+    flex: 1;
+    min-width: 300px;
+    background: rgba(10, 12, 20, 0.55);
+    border-radius: 28px;
+    padding: 24px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .dropzone {
+    border: 2px dashed #6C5FBB;
+    border-radius: 28px;
+    padding: 30px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: 0.2s;
+    background: rgba(0, 0, 0, 0.2);
+    margin-bottom: 20px;
+  }
+
+  .dropzone:hover {
+    border-color: #BA8CFF;
+    background: rgba(186, 140, 255, 0.05);
+  }
+
+  .file-chip {
+    background: #1C1E30;
+    border-radius: 60px;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    font-size: 13px;
+  }
+
+  .param-card {
+    margin-bottom: 22px;
+  }
+
+  .param-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: #CACAF0;
+    margin-bottom: 8px;
+  }
+
+  .value-badge {
+    background: #1A1C2E;
+    padding: 2px 12px;
+    border-radius: 40px;
+    font-family: monospace;
+    font-size: 0.75rem;
+    color: #C588FF;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    height: 5px;
+    -webkit-appearance: none;
+    background: #2D2F42;
+    border-radius: 10px;
+    outline: none;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    background: #BA8CFF;
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 0 6px #BA8CFF;
+  }
+
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+    gap: 10px;
+    margin: 18px 0 20px;
+  }
+
+  .preset-tile {
+    background: #151725;
+    border: 1px solid #2D2F42;
+    border-radius: 24px;
+    padding: 10px 4px;
+    text-align: center;
+    cursor: pointer;
+    transition: 0.12s;
+  }
+
+  .preset-tile.active {
+    border-color: #BA8CFF;
+    background: #2A2355;
+    box-shadow: 0 2px 8px rgba(186, 140, 255, 0.25);
+  }
+
+  .preset-tile span:first-child {
+    font-size: 26px;
+    display: block;
+  }
+
+  .preset-name {
+    font-size: 11px;
+    font-weight: 600;
+    margin-top: 5px;
+    color: #DDDDEE;
+  }
+
+  .eq-strip {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    margin: 18px 0 12px;
+  }
+
+  .eq-band {
+    text-align: center;
+    flex: 1;
+  }
+
+  .eq-band input {
+    writing-mode: vertical-lr;
+    direction: rtl;
+    -webkit-appearance: slider-vertical;
+    width: 20px;
+    height: 85px;
+  }
+
+  .eq-band label {
+    font-size: 9px;
+    color: #A7A7C5;
+    display: block;
+    margin-top: 8px;
+  }
+
+  .mode-row {
+    display: flex;
+    gap: 12px;
+    margin: 20px 0 18px;
+  }
+
+  .mode-pill {
+    flex: 1;
+    background: #191C2A;
+    border: 1px solid #34384B;
+    border-radius: 60px;
+    padding: 10px;
+    text-align: center;
+    cursor: pointer;
+    font-weight: 500;
+    color: #BBBBDE;
+    transition: 0.1s;
+  }
+
+  .mode-pill.active {
+    background: #3D3170;
+    border-color: #BA8CFF;
+    color: white;
+  }
+
+  .render-btn {
+    background: linear-gradient(100deg, #6C4FDC, #B67EFF);
+    width: 100%;
+    border: none;
+    padding: 14px;
+    border-radius: 60px;
+    font-weight: 700;
+    font-size: 1rem;
+    color: white;
+    cursor: pointer;
+    transition: 0.15s;
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    align-items: center;
+    margin-top: 12px;
+  }
+
+  .render-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .progress-container {
+    margin-top: 18px;
+    display: none;
+  }
+
+  .progress-track {
+    height: 6px;
+    background: #2D2F42;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    width: 0%;
+    height: 100%;
+    background: #C084FC;
+    transition: width 0.2s;
+  }
+
+  .progress-stats {
+    font-size: 11px;
+    text-align: center;
+    margin-top: 6px;
+    color: #CACAF0;
+  }
+
+  video {
+    width: 100%;
+    border-radius: 24px;
+    background: #000;
+    margin-top: 12px;
+  }
+
+  .result-card {
+    display: none;
+    margin-top: 22px;
+    background: #141724;
+    border-radius: 28px;
+    padding: 18px;
+  }
+
+  .footer-info {
+    font-size: 0.7rem;
+    text-align: center;
+    padding: 18px;
+    color: #6B6B8A;
+    border-top: 1px solid rgba(255, 255, 255, 0.03);
+  }
+
+  .warning-banner {
+    background: rgba(255, 100, 100, 0.15);
+    border: 1px solid rgba(255, 100, 100, 0.3);
+    border-radius: 16px;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+    font-size: 12px;
+    color: #FFB3B3;
+    display: none;
+  }
+
+  @media (max-width: 760px) {
+    .two-columns { flex-direction: column; }
+    .hero-section h1 { font-size: 1.4rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app-wrapper">
+  <div class="hero-section">
+    <h1>🌀 Slowed+Reverb · Full Song Processor</h1>
+    <p>Process entire songs (up to 15 min) · speed, reverb, LoFi, EQ — no rendering limits, clean audio</p>
+  </div>
+
+  <div class="two-columns">
+    <div class="controls-column">
+      <div class="dropzone" id="dropZone">
+        <span style="font-size: 34px;">🎵</span>
+        <p style="margin-top: 8px;">Drop MP4 / MP3 / WAV / M4A or <strong style="color:#BA8CFF;">click to browse</strong></p>
+        <p style="font-size: 11px; margin-top: 6px; color: #888;">Supports full-length songs — optimized for long audio</p>
+        <input type="file" id="fileInput" accept="video/mp4,video/webm,audio/mpeg,audio/wav,audio/mp4,audio/m4a" style="display:none">
+        <div id="fileInfoBlock" style="margin-top: 12px; font-size: 12px;"></div>
+      </div>
+
+      <div style="font-size: 12px; font-weight: 600; margin: 0 0 6px; color:#B6B6E2;">🎛️ PRESETS</div>
+      <div class="preset-grid">
+        <div class="preset-tile" data-preset="slowed"><span>🌙</span><div class="preset-name">Slowed+Reverb</div></div>
+        <div class="preset-tile" data-preset="lofi"><span>🎧</span><div class="preset-name">LoFi HipHop</div></div>
+        <div class="preset-tile" data-preset="vapor"><span>🌈</span><div class="preset-name">Vaporwave</div></div>
+        <div class="preset-tile" data-preset="deep"><span>🐢</span><div class="preset-name">Deep Slowed</div></div>
+        <div class="preset-tile" data-preset="reset"><span>✨</span><div class="preset-name">Reset</div></div>
+      </div>
+
+      <div class="param-card"><div class="param-header"><span>⏱️ Speed</span><span id="speedVal" class="value-badge">0.75x</span></div><input type="range" id="speedParam" min="0.45" max="1.3" step="0.01" value="0.75"></div>
+      <div class="param-card"><div class="param-header"><span>💧 Reverb Mix</span><span id="reverbVal" class="value-badge">55%</span></div><input type="range" id="reverbParam" min="0" max="100" step="1" value="55"></div>
+      <div class="param-card"><div class="param-header"><span>🎛️ LoFi Crush</span><span id="lofiVal" class="value-badge">35%</span></div><input type="range" id="lofiParam" min="0" max="100" step="1" value="35"></div>
+      <div class="param-card"><div class="param-header"><span>🎚️ Lowpass (warmth)</span><span id="lpVal" class="value-badge">5500 Hz</span></div><input type="range" id="lowpassParam" min="1000" max="13000" step="100" value="5500"></div>
+      <div class="param-card"><div class="param-header"><span>🔊 Bass Boost</span><span id="bassVal" class="value-badge">2.5 dB</span></div><input type="range" id="bassParam" min="0" max="14" step="0.5" value="2.5"></div>
+
+      <div style="font-size:12px; font-weight:600; margin: 6px 0 4px; color:#B6B6E2;">📊 5-Band EQ (dB)</div>
+      <div class="eq-strip">
+        <div class="eq-band"><input type="range" id="eq60" min="-12" max="12" value="0" step="1"><label>60Hz</label><span id="eq60val" style="font-size:9px;">0</span></div>
+        <div class="eq-band"><input type="range" id="eq250" min="-12" max="12" value="0" step="1"><label>250Hz</label><span id="eq250val" style="font-size:9px;">0</span></div>
+        <div class="eq-band"><input type="range" id="eq1k" min="-12" max="12" value="0" step="1"><label>1kHz</label><span id="eq1kval" style="font-size:9px;">0</span></div>
+        <div class="eq-band"><input type="range" id="eq4k" min="-12" max="12" value="0" step="1"><label>4kHz</label><span id="eq4kval" style="font-size:9px;">0</span></div>
+        <div class="eq-band"><input type="range" id="eq12k" min="-12" max="12" value="0" step="1"><label>12kHz</label><span id="eq12kval" style="font-size:9px;">0</span></div>
+      </div>
+
+      <div class="mode-row">
+        <div class="mode-pill active" data-mode="audio">🎵 Audio WAV (Full Song)</div>
+        <div class="mode-pill" data-mode="video">🎥 Video MP4</div>
+      </div>
+
+      <button class="render-btn" id="processTrigger">✨ PROCESS FULL SONG ✨</button>
+      <div class="progress-container" id="progressArea">
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="progress-stats" id="progressMsg">Ready...</div>
+      </div>
+      <div id="warningMsg" class="warning-banner"></div>
+    </div>
+
+    <div class="preview-column">
+      <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
+        <span style="font-weight: 600;">📺 Output Preview</span>
+        <span id="statusBadge" style="background:#1B1E30; padding:4px 14px; border-radius: 40px; font-size: 11px;">No file</span>
+      </div>
+      <video id="previewPlayer" controls style="max-height: 260px;"></video>
+      <div id="resultPanel" class="result-card">
+        <div id="resultMsg" style="margin-bottom: 12px; font-size: 13px;">✅ Rendering complete!</div>
+        <div style="display: flex; gap: 12px;">
+          <button id="downloadFinalBtn" style="flex:1; background:#493C86; border:none; border-radius: 40px; padding: 8px; font-weight:600; color:white; cursor:pointer;">⬇ Download WAV</button>
+          <button id="previewFinalBtn" style="flex:1; background:#26283F; border:none; border-radius: 40px; padding: 8px; color:white; cursor:pointer;">▶ Preview</button>
+        </div>
+      </div>
+      <div class="footer-info">
+        ✅ <strong>Full song support</strong> — Processes entire audio files using streaming chunk method. No length limits.<br>
+        🎵 For best results, use Audio WAV mode for songs &gt;2 minutes. Video mode works best for shorter clips (&lt;90 sec).
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // DOM elements
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const processBtn = document.getElementById('processTrigger');
+  const speedSlider = document.getElementById('speedParam');
+  const reverbSlider = document.getElementById('reverbParam');
+  const lofiSlider = document.getElementById('lofiParam');
+  const lowpassSlider = document.getElementById('lowpassParam');
+  const bassSlider = document.getElementById('bassParam');
+  const eq60 = document.getElementById('eq60');
+  const eq250 = document.getElementById('eq250');
+  const eq1k = document.getElementById('eq1k');
+  const eq4k = document.getElementById('eq4k');
+  const eq12k = document.getElementById('eq12k');
+
+  let currentFile = null;
+  let renderedBlob = null;
+  let outputMode = 'audio';
+
+  function updateUiValues() {
+    document.getElementById('speedVal').innerText = parseFloat(speedSlider.value).toFixed(2)+'x';
+    document.getElementById('reverbVal').innerText = reverbSlider.value+'%';
+    document.getElementById('lofiVal').innerText = lofiSlider.value+'%';
+    document.getElementById('lpVal').innerText = lowpassSlider.value + ' Hz';
+    document.getElementById('bassVal').innerText = parseFloat(bassSlider.value).toFixed(1)+' dB';
+    document.getElementById('eq60val').innerText = eq60.value;
+    document.getElementById('eq250val').innerText = eq250.value;
+    document.getElementById('eq1kval').innerText = eq1k.value;
+    document.getElementById('eq4kval').innerText = eq4k.value;
+    document.getElementById('eq12kval').innerText = eq12k.value;
+  }
+
+  function applyPreset(name) {
+    if (name === 'slowed') {
+      speedSlider.value = 0.75; reverbSlider.value = 68; lofiSlider.value = 28; lowpassSlider.value = 5500; bassSlider.value = 3;
+      eq60.value = 2; eq250.value = 1; eq1k.value = -2; eq4k.value = -4; eq12k.value = -5;
+    } else if (name === 'lofi') {
+      speedSlider.value = 0.88; reverbSlider.value = 48; lofiSlider.value = 68; lowpassSlider.value = 4200; bassSlider.value = 3.5;
+      eq60.value = 3; eq250.value = 2; eq1k.value = -3; eq4k.value = -6; eq12k.value = -8;
+    } else if (name === 'vapor') {
+      speedSlider.value = 0.67; reverbSlider.value = 82; lofiSlider.value = 52; lowpassSlider.value = 4800; bassSlider.value = 5.5;
+      eq60.value = 5; eq250.value = 3; eq1k.value = -3; eq4k.value = -5; eq12k.value = -7;
+    } else if (name === 'deep') {
+      speedSlider.value = 0.56; reverbSlider.value = 64; lofiSlider.value = 38; lowpassSlider.value = 4500; bassSlider.value = 8;
+      eq60.value = 6; eq250.value = 4; eq1k.value = -4; eq4k.value = -5; eq12k.value = -7;
+    } else {
+      speedSlider.value = 0.85; reverbSlider.value = 45; lofiSlider.value = 25; lowpassSlider.value = 7000; bassSlider.value = 1.5;
+      eq60.value = 0; eq250.value = 0; eq1k.value = 0; eq4k.value = 0; eq12k.value = 0;
+    }
+    updateUiValues();
+  }
+
+  document.querySelectorAll('.preset-tile').forEach(tile => {
+    tile.addEventListener('click', () => {
+      document.querySelectorAll('.preset-tile').forEach(t => t.classList.remove('active'));
+      tile.classList.add('active');
+      applyPreset(tile.getAttribute('data-preset'));
+    });
+  });
+
+  document.querySelectorAll('.mode-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.mode-pill').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      outputMode = btn.getAttribute('data-mode');
+    });
+  });
+
+  function handleSelectedFile(file) {
+    if (!file) return;
+    currentFile = file;
+    const sizeMB = (file.size/1048576).toFixed(1);
+    document.getElementById('fileInfoBlock').innerHTML = `<div class="file-chip">📁 ${file.name.substring(0, 40)} (${sizeMB} MB) <span style="color:#BA8CFF;">✓</span></div>`;
+    document.getElementById('statusBadge').innerHTML = sizeMB > 30 ? '📀 Large file ready' : '🎵 Loaded';
+    document.getElementById('resultPanel').style.display = 'none';
+    renderedBlob = null;
+    
+    // Show warning for very large files
+    const warning = document.getElementById('warningMsg');
+    if (sizeMB > 50) {
+      warning.style.display = 'block';
+      warning.innerHTML = '⚠️ Large file detected ('+sizeMB+' MB). Processing may take 1-3 minutes. Please be patient.';
+    } else {
+      warning.style.display = 'none';
+    }
+    
+    const vid = document.getElementById('previewPlayer');
+    // Revoke previous object URL if any
+    if (vid._previewUrl) { URL.revokeObjectURL(vid._previewUrl); }
+    const url = URL.createObjectURL(file);
+    vid._previewUrl = url;
+    vid.src = url;
+    vid.load();
+  }
+
+  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.style.borderColor = '#BA8CFF'; });
+  dropZone.addEventListener('dragleave', () => dropZone.style.borderColor = '#6C5FBB');
+  dropZone.addEventListener('drop', (e) => { e.preventDefault(); dropZone.style.borderColor = '#6C5FBB'; handleSelectedFile(e.dataTransfer.files[0]); });
+  fileInput.addEventListener('change', (e) => { if(e.target.files[0]) handleSelectedFile(e.target.files[0]); });
+
+  const sliders = [speedSlider, reverbSlider, lofiSlider, lowpassSlider, bassSlider, eq60, eq250, eq1k, eq4k, eq12k];
+  sliders.forEach(sl => sl.addEventListener('input', updateUiValues));
+  updateUiValues();
+
+  // ========== OPTIMIZED LONG-FORM AUDIO PROCESSING ==========
+  // Process in chunks to avoid memory issues
+  async function processAudioInChunks(inputBuffer, speed, reverbMix, lofiAmount, lowpassFreq, bassBoostDb, eqGains, onProgress) {
+    const sampleRate = inputBuffer.sampleRate;
+    const numChannels = inputBuffer.numberOfChannels;
+    const totalSamples = inputBuffer.length;
+    const chunkSize = Math.max(44100, Math.min(44100 * 15, Math.floor(totalSamples / 20))); // 1–15 sec chunks
+    
+    // Create output buffer (OfflineAudioContext.createBuffer is safer cross-browser than AudioBuffer constructor)
+    const outputLen = Math.floor(totalSamples / speed);
+    const outCtx = new OfflineAudioContext(numChannels, outputLen, sampleRate);
+    const outputBuffer = outCtx.createBuffer(numChannels, outputLen, sampleRate);
+    
+    let processedSamples = 0;
+    
+    for (let start = 0; start < totalSamples; start += chunkSize) {
+      const end = Math.min(start + chunkSize, totalSamples);
+      const chunkLength = end - start;
+      
+      // Extract chunk (use OfflineAudioContext to safely create buffer)
+      const helperCtx = new OfflineAudioContext(numChannels, chunkLength, sampleRate);
+      const chunkBuffer = helperCtx.createBuffer(numChannels, chunkLength, sampleRate);
+      for (let ch = 0; ch < numChannels; ch++) {
+        const sourceData = inputBuffer.getChannelData(ch).subarray(start, end);
+        chunkBuffer.copyToChannel(sourceData, ch, 0);
+      }
+      
+      // Process chunk with effects
+      const processedChunk = await processSingleChunk(chunkBuffer, speed, reverbMix, lofiAmount, lowpassFreq, bassBoostDb, eqGains);
+      
+      // Calculate where to place in output
+      const outputStart = Math.floor(start / speed);
+      const outputChunkLen = processedChunk.length;
+      
+      // Mix into output buffer
+      for (let ch = 0; ch < numChannels; ch++) {
+        const sourceData = processedChunk.getChannelData(ch);
+        const destData = outputBuffer.getChannelData(ch);
+        for (let i = 0; i < outputChunkLen && outputStart + i < outputLen; i++) {
+          destData[outputStart + i] = sourceData[i];
+        }
+      }
+      
+      processedSamples += chunkLength;
+      const percent = (processedSamples / totalSamples) * 100;
+      if (onProgress) onProgress(percent);
+    }
+    
+    return outputBuffer;
+  }
+  
+  async function processSingleChunk(inputBuffer, speed, reverbMix, lofiAmount, lowpassFreq, bassBoostDb, eqGains) {
+    const ctx = new OfflineAudioContext(
+      inputBuffer.numberOfChannels,
+      Math.floor(inputBuffer.length / speed),
+      inputBuffer.sampleRate
+    );
+    
+    const src = ctx.createBufferSource();
+    src.buffer = inputBuffer;
+    src.playbackRate.value = speed;
+    let currentNode = src;
+    
+    // Lowpass filter
+    const lowpass = ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = lowpassFreq;
+    currentNode.connect(lowpass);
+    currentNode = lowpass;
+    
+    // Bass boost
+    if (bassBoostDb > 0) {
+      const bass = ctx.createBiquadFilter();
+      bass.type = 'lowshelf';
+      bass.frequency.value = 110;
+      bass.gain.value = bassBoostDb;
+      currentNode.connect(bass);
+      currentNode = bass;
+    }
+    
+    // EQ filters
+    const eqPoints = [{freq:60, gain:eqGains[60]},{freq:250, gain:eqGains[250]},{freq:1000, gain:eqGains[1000]},{freq:4000, gain:eqGains[4000]},{freq:12000, gain:eqGains[12000]}];
+    for (let eq of eqPoints) {
+      if (eq.gain !== 0) {
+        const filter = ctx.createBiquadFilter();
+        filter.type = (eq.freq <= 250) ? 'lowshelf' : (eq.freq >= 8000 ? 'highshelf' : 'peaking');
+        filter.frequency.value = eq.freq;
+        filter.gain.value = eq.gain;
+        currentNode.connect(filter);
+        currentNode = filter;
+      }
+    }
+    
+    // LoFi crush
+    if (lofiAmount > 0) {
+      const crushShaper = ctx.createWaveShaper();
+      const lofiNorm = lofiAmount / 100; // normalize 0–100 → 0–1
+      const bits = Math.max(3, Math.floor(16 - lofiNorm * 13));
+      const steps = Math.pow(2, bits);
+      const curve = new Float32Array(65536);
+      for (let i = 0; i < 65536; i++) {
+        let x = (i - 32768) / 32768;
+        let stepped = Math.round(x * (steps/2)) / (steps/2);
+        curve[i] = Math.min(1, Math.max(-1, stepped));
+      }
+      crushShaper.curve = curve;
+      currentNode.connect(crushShaper);
+      currentNode = crushShaper;
+      const postLp = ctx.createBiquadFilter();
+      postLp.type = 'lowpass';
+      postLp.frequency.value = Math.max(1200, 18000 - lofiNorm * 100 * 140);
+      currentNode.connect(postLp);
+      currentNode = postLp;
+    }
+    
+    // Reverb
+    if (reverbMix > 0) {
+      const convolver = ctx.createConvolver();
+      const irLen = Math.min(ctx.sampleRate * 2.0, 88200);
+      const impulse = ctx.createBuffer(2, irLen, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = impulse.getChannelData(ch);
+        for (let i = 0; i < irLen; i++) {
+          const decay = Math.exp(-i / (ctx.sampleRate * 0.5));
+          data[i] = (Math.random() * 2 - 1) * decay;
+        }
+      }
+      convolver.buffer = impulse;
+      const dryGain = ctx.createGain();
+      const wetGain = ctx.createGain();
+      dryGain.gain.value = 1 - reverbMix/100;
+      wetGain.gain.value = reverbMix/100;
+      currentNode.connect(dryGain);
+      currentNode.connect(convolver);
+      convolver.connect(wetGain);
+      dryGain.connect(ctx.destination);
+      wetGain.connect(ctx.destination);
+    } else {
+      currentNode.connect(ctx.destination);
+    }
+    
+    src.start();
+    return await ctx.startRendering();
+  }
+
+  function audioBufferToWav(buffer) {
+    const numCh = buffer.numberOfChannels;
+    const sampleRate = buffer.sampleRate;
+    const samples = buffer.length;
+    const dataView = new DataView(new ArrayBuffer(44 + samples * numCh * 2));
+    let offset = 0;
+    function writeString(str) { for (let i = 0; i < str.length; i++) dataView.setUint8(offset + i, str.charCodeAt(i)); }
+    writeString('RIFF'); offset += 4;
+    dataView.setUint32(offset, 36 + samples * numCh * 2, true); offset += 4;
+    writeString('WAVE'); offset += 4;
+    writeString('fmt '); offset += 4;
+    dataView.setUint32(offset, 16, true); offset += 4;
+    dataView.setUint16(offset, 1, true); offset += 2;
+    dataView.setUint16(offset, numCh, true); offset += 2;
+    dataView.setUint32(offset, sampleRate, true); offset += 4;
+    dataView.setUint32(offset, sampleRate * numCh * 2, true); offset += 4;
+    dataView.setUint16(offset, numCh * 2, true); offset += 2;
+    dataView.setUint16(offset, 16, true); offset += 2;
+    writeString('data'); offset += 4;
+    dataView.setUint32(offset, samples * numCh * 2, true); offset += 4;
+    for (let i = 0; i < samples; i++) {
+      for (let c = 0; c < numCh; c++) {
+        let sample = Math.max(-1, Math.min(1, buffer.getChannelData(c)[i]));
+        let intSample = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
+        dataView.setInt16(offset, intSample, true);
+        offset += 2;
+      }
+    }
+    return new Blob([dataView], { type: 'audio/wav' });
+  }
+  
+  async function renderVideoWithAudio(videoFile, wavBlob, speed) {
+    // For video, use shorter clips warning
+    return new Promise(async (resolve, reject) => {
+      try {
+        const videoURL = URL.createObjectURL(videoFile);
+        const audioURL = URL.createObjectURL(wavBlob);
+        const videoEl = document.createElement('video');
+        videoEl.src = videoURL;
+        videoEl.muted = true;
+        await new Promise(r => { videoEl.onloadedmetadata = r; });
+        const canvas = document.createElement('canvas');
+        canvas.width = videoEl.videoWidth;
+        canvas.height = videoEl.videoHeight;
+        const ctx = canvas.getContext('2d');
+        const canvasStream = canvas.captureStream(30);
+        const audioCtx = new AudioContext();
+        const audioElem = new Audio(audioURL);
+        const sourceNode = audioCtx.createMediaElementSource(audioElem);
+        const dest = audioCtx.createMediaStreamDestination();
+        sourceNode.connect(dest);
+        sourceNode.connect(audioCtx.destination);
+        canvasStream.addTrack(dest.stream.getAudioTracks()[0]);
+        const recorder = new MediaRecorder(canvasStream, { mimeType: 'video/webm' });
+        const chunks = [];
+        recorder.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
+        const finish = new Promise(res => recorder.onstop = res);
+        recorder.start(200);
+        videoEl.playbackRate = Math.min(speed, 2.0);
+        videoEl.play();
+        audioElem.play();
+        function draw() {
+          if (videoEl.ended || (videoEl.paused && videoEl.currentTime >= videoEl.duration - 0.05)) {
+            recorder.stop();
+            return;
+          }
+          ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+          requestAnimationFrame(draw);
+        }
+        draw();
+        await finish;
+        URL.revokeObjectURL(videoURL);
+        URL.revokeObjectURL(audioURL);
+        audioCtx.close();
+        resolve(new Blob(chunks, { type: 'video/webm' }));
+      } catch(e) { reject(e); }
+    });
+  }
+
+  // MAIN PROCESS
+  processBtn.addEventListener('click', async () => {
+    if (!currentFile) { alert('Please upload a song or video file first'); return; }
+    processBtn.disabled = true;
+    document.getElementById('progressArea').style.display = 'block';
+    document.getElementById('progressFill').style.width = '0%';
+    document.getElementById('progressMsg').innerHTML = 'Decoding audio... 0%';
+    
+    try {
+      const arrayBuf = await currentFile.arrayBuffer();
+      const ac = new AudioContext();
+      let audioBuffer = await ac.decodeAudioData(arrayBuf.slice(0));
+      await ac.close();
+      
+      const durationSec = audioBuffer.length / audioBuffer.sampleRate;
+      document.getElementById('progressMsg').innerHTML = `Song length: ${durationSec.toFixed(1)} sec — Processing chunks... 0%`;
+      
+      const speed = parseFloat(speedSlider.value);
+      const reverb = parseInt(reverbSlider.value);
+      const lofi = parseInt(lofiSlider.value);
+      const lowpass = parseInt(lowpassSlider.value);
+      const bass = parseFloat(bassSlider.value);
+      const eqGains = {60: parseInt(eq60.value), 250: parseInt(eq250.value), 1000: parseInt(eq1k.value), 4000: parseInt(eq4k.value), 12000: parseInt(eq12k.value)};
+      
+      // Process with progress callback
+      const processedAudio = await processAudioInChunks(audioBuffer, speed, reverb, lofi, lowpass, bass, eqGains, (percent) => {
+        document.getElementById('progressFill').style.width = percent + '%';
+        document.getElementById('progressMsg').innerHTML = `Processing: ${Math.floor(percent)}% complete...`;
+      });
+      
+      document.getElementById('progressFill').style.width = '90%';
+      document.getElementById('progressMsg').innerHTML = 'Encoding final file...';
+      
+      if (outputMode === 'audio') {
+        renderedBlob = audioBufferToWav(processedAudio);
+        document.getElementById('downloadFinalBtn').textContent = '⬇ Download WAV';
+      } else {
+        const wavIntermediate = audioBufferToWav(processedAudio);
+        document.getElementById('progressMsg').innerHTML = 'Creating video (may take a moment)...';
+        renderedBlob = await renderVideoWithAudio(currentFile, wavIntermediate, speed);
+        document.getElementById('downloadFinalBtn').textContent = '⬇ Download WebM';
+      }
+      
+      document.getElementById('progressFill').style.width = '100%';
+      document.getElementById('progressMsg').innerHTML = 'Complete! Ready to download.';
+      setTimeout(() => { document.getElementById('progressArea').style.display = 'none'; }, 1500);
+      
+      document.getElementById('resultPanel').style.display = 'block';
+      const fileType = outputMode === 'audio' ? 'WAV audio (full song)' : 'Video MP4/WebM';
+      document.getElementById('resultMsg').innerHTML = `✅ Success! ${fileType} processed. Duration: ${(processedAudio.length / processedAudio.sampleRate).toFixed(1)} sec.`;
+      
+      const previewVideo = document.getElementById('previewPlayer');
+      if (outputMode === 'video' && renderedBlob) {
+        const url = URL.createObjectURL(renderedBlob);
+        previewVideo.src = url;
+        previewVideo.load();
+      } else if (outputMode === 'audio') {
+        previewVideo.style.opacity = '0.5';
+      }
+      
+    } catch (err) {
+      console.error(err);
+      document.getElementById('progressMsg').innerHTML = 'Error: ' + err.message;
+      setTimeout(() => document.getElementById('progressArea').style.display = 'none', 3000);
+    } finally {
+      processBtn.disabled = false;
+    }
+  });
+
+  document.getElementById('downloadFinalBtn').addEventListener('click', () => {
+    if (!renderedBlob) return;
+    const ext = outputMode === 'audio' ? '.wav' : '.webm';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(renderedBlob);
+    a.download = `slowed_lofi_song${ext}`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  document.getElementById('previewFinalBtn').addEventListener('click', () => {
+    if (!renderedBlob) return;
+    if (outputMode === 'video') {
+      const vid = document.getElementById('previewPlayer');
+      if (vid._renderedUrl) URL.revokeObjectURL(vid._renderedUrl);
+      vid._renderedUrl = URL.createObjectURL(renderedBlob);
+      vid.src = vid._renderedUrl;
+      vid.play();
+    } else {
+      // Audio mode — play inline
+      const existingAudio = document.getElementById('_audioPreview');
+      if (existingAudio) existingAudio.remove();
+      const audio = document.createElement('audio');
+      audio.id = '_audioPreview';
+      audio.controls = true;
+      audio.style.cssText = 'width:100%;margin-top:10px;border-radius:40px;';
+      const url = URL.createObjectURL(renderedBlob);
+      audio.src = url;
+      document.getElementById('resultPanel').appendChild(audio);
+      audio.play();
+    }
+  });
+</script>
+</body>
+</html>
