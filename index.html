@@ -682,50 +682,119 @@
   }
   
   async function renderVideoWithAudio(videoFile, wavBlob, speed) {
-    // For video, use shorter clips warning
     return new Promise(async (resolve, reject) => {
       try {
         const videoURL = URL.createObjectURL(videoFile);
         const audioURL = URL.createObjectURL(wavBlob);
+
+        // --- Load video metadata ---
         const videoEl = document.createElement('video');
         videoEl.src = videoURL;
         videoEl.muted = true;
-        await new Promise(r => { videoEl.onloadedmetadata = r; });
+        videoEl.preload = 'auto';
+        await new Promise((res, rej) => {
+          videoEl.onloadedmetadata = res;
+          videoEl.onerror = rej;
+        });
+
+        // --- Cap canvas resolution to 1280px wide to reduce GPU load ---
+        const MAX_W = 1280;
+        const scale = Math.min(1, MAX_W / videoEl.videoWidth);
+        const canvasW = Math.round(videoEl.videoWidth * scale);
+        const canvasH = Math.round(videoEl.videoHeight * scale);
         const canvas = document.createElement('canvas');
-        canvas.width = videoEl.videoWidth;
-        canvas.height = videoEl.videoHeight;
-        const ctx = canvas.getContext('2d');
-        const canvasStream = canvas.captureStream(30);
+        canvas.width = canvasW;
+        canvas.height = canvasH;
+        const ctx2d = canvas.getContext('2d', { alpha: false });
+
+        // --- Pick best supported mime type ---
+        const mimeType = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']
+          .find(m => MediaRecorder.isTypeSupported(m)) || 'video/webm';
+
+        // --- Set up audio routing ---
         const audioCtx = new AudioContext();
         const audioElem = new Audio(audioURL);
+        audioElem.preload = 'auto';
+        await new Promise((res, rej) => { audioElem.oncanplaythrough = res; audioElem.onerror = rej; });
         const sourceNode = audioCtx.createMediaElementSource(audioElem);
         const dest = audioCtx.createMediaStreamDestination();
         sourceNode.connect(dest);
-        sourceNode.connect(audioCtx.destination);
+
+        // --- Combine video + audio streams ---
+        const canvasStream = canvas.captureStream(0); // 0 = manual frame trigger
         canvasStream.addTrack(dest.stream.getAudioTracks()[0]);
-        const recorder = new MediaRecorder(canvasStream, { mimeType: 'video/webm' });
+
+        const recorder = new MediaRecorder(canvasStream, { mimeType, videoBitsPerSecond: 4_000_000 });
         const chunks = [];
-        recorder.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
-        const finish = new Promise(res => recorder.onstop = res);
-        recorder.start(200);
-        videoEl.playbackRate = Math.min(speed, 2.0);
-        videoEl.play();
+        recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+        const finishPromise = new Promise(res => recorder.onstop = res);
+
+        // --- The audio duration drives total output length ---
+        // Video loops/clamps to fill audio duration
+        const audioDuration = await new Promise(res => {
+          if (audioElem.duration && isFinite(audioElem.duration)) return res(audioElem.duration);
+          audioElem.ondurationchange = () => { if (isFinite(audioElem.duration)) res(audioElem.duration); };
+        });
+
+        recorder.start(50); // 50ms chunks = smooth, low-latency mux
+
+        // --- Frame-accurate draw loop ---
+        // Video plays at original speed; we seek manually each frame
+        // to keep it in sync with slowed audio timeline.
+        const videoDuration = videoEl.duration;
+        const FPS = 30;
+        const frameDuration = 1 / FPS; // seconds per frame in output
+        // Each output frame corresponds to this many seconds in the original video:
+        // output time advances by frameDuration; original video time = output_t * speed
+        let outputTime = 0;
+        let lastDrawTime = performance.now();
+
+        // Use requestVideoFrameCallback if available, else fall back to RAF
+        const hasRVFC = 'requestVideoFrameCallback' in videoEl;
+
+        // Seek video to first frame
+        videoEl.currentTime = 0;
+        await new Promise(res => { videoEl.onseeked = res; });
+
         audioElem.play();
-        function draw() {
-          if (videoEl.ended || (videoEl.paused && videoEl.currentTime >= videoEl.duration - 0.05)) {
-            recorder.stop();
-            return;
-          }
-          ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-          requestAnimationFrame(draw);
+
+        function drawFrame() {
+          // Draw current video frame onto canvas
+          ctx2d.drawImage(videoEl, 0, 0, canvasW, canvasH);
+          canvasStream.getVideoTracks()[0].requestFrame(); // push frame into recorder
         }
-        draw();
-        await finish;
+
+        async function processFrames() {
+          while (outputTime < audioDuration) {
+            // Map output time → original video time (video plays at original speed, audio is slowed)
+            const targetVideoTime = (outputTime * speed) % videoDuration;
+
+            // Seek only if needed (avoid unnecessary seeks)
+            if (Math.abs(videoEl.currentTime - targetVideoTime) > frameDuration * 0.5) {
+              videoEl.currentTime = targetVideoTime;
+              await new Promise(res => { videoEl.onseeked = res; });
+            }
+
+            drawFrame();
+            outputTime += frameDuration;
+
+            // Throttle to ~FPS using real time to avoid flooding
+            const elapsed = performance.now() - lastDrawTime;
+            const wait = Math.max(0, (frameDuration * 1000) - elapsed - 2);
+            if (wait > 0) await new Promise(res => setTimeout(res, wait));
+            lastDrawTime = performance.now();
+          }
+          recorder.stop();
+        }
+
+        await processFrames();
+        await finishPromise;
+
         URL.revokeObjectURL(videoURL);
         URL.revokeObjectURL(audioURL);
         audioCtx.close();
-        resolve(new Blob(chunks, { type: 'video/webm' }));
-      } catch(e) { reject(e); }
+        resolve(new Blob(chunks, { type: mimeType.split(';')[0] }));
+      } catch (e) { reject(e); }
     });
   }
 
@@ -803,9 +872,10 @@
     const ext = outputMode === 'audio' ? '.wav' : '.webm';
     const a = document.createElement('a');
     a.href = URL.createObjectURL(renderedBlob);
-    a.download = `slowed_lofi_song${ext}`;
+    a.download = outputMode === 'audio' ? 'slowed_lofi_song.wav' : 'slowed_lofi_video.webm';
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 1000);
   });
 
   document.getElementById('previewFinalBtn').addEventListener('click', () => {
